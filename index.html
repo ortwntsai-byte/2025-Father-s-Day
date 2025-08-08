@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<title>父親節快樂｜ASCII 蛋糕（原樣排版）</title>
+<style>
+  :root { --bg:#0b0b12; --txt:#e8e8ef; }
+  html, body { margin:0; background:var(--bg); color:var(--txt); height:100%; }
+  body { height:200vh; } /* 允許滾動觸發替換 */
+  canvas { display:block; width:100vw; height:100vh; position:fixed; inset:0; }
+  .hint { position:fixed; right:12px; bottom:10px; font-size:12px; opacity:.6; user-select:none; pointer-events:none; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div class="hint">滾動時切換符號；停止約 0.35 秒後恢復原始字元</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+
+  // 你的蛋糕：原樣保留
+  const ASCII_CAKE = String.raw`
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣠⠟⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⠞⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢠⠏⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣤⣤⣀⠏⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⢀⣤⣶⣇⣀⣾⣿⣿⣷⣤⣀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⢀⡿⠀⠸⣿⣿⣿⣿⣿⣿⡯⠉⠛⠿⢶⣤⣀⠀⠀⠀
+⠀⠀⠀⠀⠀⣀⣶⠿⠀⠀⡶⢿⣿⠛⠉⣉⠛⠁⠀⠀⠋⠀⠀⠉⠛⢷⣄
+⠀⠀⠀⣠⡿⠋⣄⠀⠀⠀⠀⠀⠀⠶⠀⠈⣄⠀⠰⠀⠀⠀⠀⠀⢀⣠⣿
+⠀⣠⡿⠁⠀⠀⠀⠀⠀⣀⠀⠈⠀⠀⠘⠂⠀⢀⣀⣤⣴⡶⠿⠛⠉⠀⣿
+⣰⠏⠀⠷⠀⠀⠀⠀⠀⠀⢀⣀⣤⣴⡶⠿⠛⠉⠁⠀⠀⠀⠀⣀⣀⡀⣿
+⣿⣤⣄⣀⣀⣤⣤⡶⠿⠛⠉⠁⠀⠀⠀⠀⣀⣤⣤⣤⣤⣾⣿⣿⣿⣿⣿
+⣿⠀⠀⠀⠀⠀⠀⢀⣀⡀⠀⠀⠀⣠⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿
+⢻⡀⠀⢀⣴⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠿⠿⠛⠛⠉⣀⣀⣿
+⢸⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠿⠛⠋⠉⢀⣀⣤⣴⣶⣿⣿⣿⣿⣿⣿⣿
+⢸⣿⣿⣿⡿⠿⠛⠋⠉⣀⣠⣤⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠟
+⢸⡇⠀⣀⣤⣴⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⠿⠿⠛⠋⠉⠉⠀⠀⠀⠀
+⢸⣿⣿⣿⣿⣿⣿⣿⣿⣿⠿⠟⠛⠉⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠘⣿⣿⠿⠿⠛⠉⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+`.trim();
+
+  // 固定六字（與其他格同字級、同字型）
+  const FIXED_TEXT = Array.from("父親節快樂！");
+
+  // 滾動時用「ASCII 安全集」：等寬、零缺字，不會把排版撐壞
+  const ALT_SYMBOLS_SAFE = Array.from("*#@%&+=-~^:/\\|<>[]{}()");
+
+  // 空白定義（原始是空就永遠保持空）
+  const EMPTY_CHAR_RE = /[\s\u00A0\u3000\u2000-\u200A\u200B\u2800]/;
+
+  // 狀態
+  let dpr=1, W=0, H=0;
+  let grid=[];              // 原始矩陣
+  let display=[];           // 畫面矩陣（可替換）
+  let occupiedMask=[];      // true 表示原本這格是「有字」；false 表示「空白」
+  let fixedPos=[];          // 六字座標 [r,c]
+  let cellW=14, cellH=22;   // 等寬格尺寸
+  let revertTimer=null;
+
+  // 初始化
+  setup();
+
+  function setup(){
+    window.addEventListener('resize', resize);
+    window.addEventListener('wheel', onScroll, { passive:true });
+    resize();
+
+    parseASCII();
+    buildOccupiedMask();
+    computeCellSize();
+    makeDisplayFromOriginal();
+    placeFixedSix();
+
+    requestAnimationFrame(loop);
+  }
+
+  function resize(){
+    dpr = Math.max(1, Math.min(2.5, window.devicePixelRatio || 1));
+    W = Math.floor(window.innerWidth);
+    H = Math.floor(window.innerHeight);
+    canvas.width = Math.floor(W*dpr);
+    canvas.height = Math.floor(H*dpr);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+
+  // 解析成二維陣列（正確處理全形/特殊字元）
+  function parseASCII(){
+    const lines = ASCII_CAKE.split("\n");
+    grid = lines.map(line => Array.from(line));
+  }
+
+  // 標記哪些格子「原本就有字」
+  function buildOccupiedMask(){
+    occupiedMask = grid.map(row => row.map(ch => !EMPTY_CHAR_RE.test(ch)));
+  }
+
+  // 依內容估計等寬格尺寸，確保整塊置中且比例穩定
+  function computeCellSize(){
+    const rows = grid.length;
+    const cols = Math.max(...grid.map(r => r.length));
+    const targetW = Math.min(W, H) * 0.62;     // 讓整塊寬度 ≈ 短邊的 62%
+    cellW = Math.max(10, Math.floor(targetW / Math.max(1, cols)));
+    cellH = Math.round(cellW * 1.6);
+  }
+
+  function makeDisplayFromOriginal(){
+    display = grid.map(row => row.slice()); // 深拷貝
+  }
+
+  // 找中心附近連續 6 格，塞入「父親節快樂！」——與其他格同字級
+  function placeFixedSix(){
+    fixedPos = [];
+    const rows = display.length;
+    const cols = Math.max(...display.map(r => r.length));
+    const rc = Math.max(0, Math.min(rows-1, Math.round(rows/2)));
+    const cc = Math.max(0, Math.min(cols-1, Math.round(cols/2)));
+    const candidates = [0,-1,1,-2,2,-3,3].map(d=>rc+d).filter(r=>r>=0 && r<rows);
+
+    let placed=false;
+    for (const r of candidates){
+      const thisCols = display[r].length;
+      if (thisCols < FIXED_TEXT.length) continue;
+
+      let best=null;
+      for (let s=0; s+FIXED_TEXT.length<=thisCols; s++){
+        const e = s + FIXED_TEXT.length - 1;
+        const mid = (s+e)/2;
+        const score = Math.abs(mid - Math.min(cc, thisCols-1));
+        if (!best || score < best.score) best={s,e,score};
+      }
+      if (!best) continue;
+
+      for (let i=0;i<FIXED_TEXT.length;i++){
+        const c = best.s + i;
+        ensureCell(display, r, c);
+        display[r][c] = FIXED_TEXT[i];
+        fixedPos.push([r,c]);
+        // 固定格也標成「有字」，避免被當成空白還原
+        ensureCell(occupiedMask, r, c);
+        occupiedMask[r][c] = true;
+      }
+      placed=true; break;
+    }
+
+    if (!placed){
+      // 後備：選最長的一行置中
+      let longestR=0, maxLen=0;
+      display.forEach((row,i)=>{ if(row.length>maxLen){maxLen=row.length;longestR=i;} });
+      const s = Math.max(0, Math.floor((maxLen - FIXED_TEXT.length)/2));
+      for (let i=0;i<FIXED_TEXT.length;i++){
+        const c = s + i;
+        ensureCell(display, longestR, c);
+        display[longestR][c] = FIXED_TEXT[i];
+        fixedPos.push([longestR,c]);
+        ensureCell(occupiedMask, longestR, c);
+        occupiedMask[longestR][c] = true;
+      }
+    }
+  }
+
+  function ensureCell(arr, r, c){
+    while (arr[r].length <= c) arr[r].push(Array.isArray(arr[r]) ? false : ' ');
+  }
+
+  // 畫面更新（所有字同一字型與字級）
+  function draw(ts){
+    ctx.clearRect(0,0,W,H);
+
+    const offX = Math.sin(ts*0.0006) * W * 0.05;
+    const offY = Math.cos(ts*0.0005) * H * 0.05;
+
+    const rows = display.length;
+    const cols = Math.max(...display.map(r => r.length));
+    const blockW = cols * cellW;
+    const blockH = rows * cellH;
+    const baseX = (W - blockW)/2 + offX;
+    const baseY = (H - blockH)/2 + offY;
+
+    // ★ 同一套等寬字體、同一字級（固定字跟其他格完全一致）
+    ctx.font = `${Math.max(12, Math.round(cellH*0.75))}px monospace`;
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#e8e8ef';
+
+    for (let r=0;r<rows;r++){
+      const row = display[r];
+      for (let c=0;c<row.length;c++){
+        const ch = row[c] ?? ' ';
+        if (ch === ' ') continue; // 空白就不畫，避免把空格也染色
+        const x = baseX + c*cellW;
+        const y = baseY + r*cellH;
+        ctx.fillText(ch, x, y);
+      }
+    }
+  }
+
+  function loop(ts){
+    draw(ts);
+    requestAnimationFrame(loop);
+  }
+
+  // 滾動：只替換「原本有字」且「不是固定六字」的格子；空白永遠不改
+  let throttle=false;
+  function onScroll(){
+    if (throttle) return;
+    throttle = true;
+
+    swapNonFixed(ALT_SYMBOLS_SAFE, 0.55); // 部分替換，保形狀
+    setTimeout(()=>{ throttle=false; }, 100);
+
+    if (revertTimer) clearTimeout(revertTimer);
+    revertTimer = setTimeout(()=>{ restoreOriginal(); }, 350);
+  }
+
+  function isFixedCell(r,c){
+    for (let i=0;i<fixedPos.length;i++){ const [fr,fc]=fixedPos[i]; if (fr===r && fc===c) return true; }
+    return false;
+  }
+
+  function swapNonFixed(symbolSet, ratio){
+    for (let r=0;r<display.length;r++){
+      const row = display[r];
+      for (let c=0;c<row.length;c++){
+        // 只動「原本有字」且非固定六字的格子
+        if (!occupiedMask[r] || !occupiedMask[r][c]) continue;
+        if (isFixedCell(r,c)) continue;
+        if (Math.random() <= ratio){
+          row[c] = symbolSet[(Math.random()*symbolSet.length)|0];
+        }
+      }
+    }
+  }
+
+  function restoreOriginal(){
+    for (let r=0;r<display.length;r++){
+      const row = display[r];
+      for (let c=0;c<row.length;c++){
+        if (!occupiedMask[r] || !occupiedMask[r][c]) continue; // 原本是空白 → 保持空白
+        if (isFixedCell(r,c)) continue;                         // 固定六字保留
+        row[c] = grid[r][c];                                    // 回原始字符
+      }
+    }
+  }
+})();
+</script>
+</body>
+</html>
